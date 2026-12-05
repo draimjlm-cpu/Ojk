@@ -10,14 +10,29 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # Phone-friendly: if you only uploaded physio-iv.zip, unpack it and build from inside it.
+      # Phone-friendly: unpack whatever zip is in the repo root into _src/ and find the folder that
+      # contains build.gradle, however the zip was packed or renamed by the phone.
       - name: Unpack zip if present
         run: |
-          if [ -f physio-iv.zip ]; then
-            unzip -q -o physio-iv.zip
-            echo "PROJECT_DIR=physio-iv" >> "$GITHUB_ENV"
-          else
+          echo "Files in repo root:"; ls -la
+          ZIP=$(ls ./*.zip 2>/dev/null | head -n 1 || true)
+          if [ -n "$ZIP" ]; then
+            echo "Using $ZIP"
+            rm -rf _src && mkdir _src
+            unzip -q -o "$ZIP" -d _src
+            BG=$(find _src -maxdepth 4 -name build.gradle | head -n 1 || true)
+            if [ -z "$BG" ]; then
+              echo "ERROR: no build.gradle inside the zip. Contents:"
+              find _src | head -n 60
+              exit 1
+            fi
+            echo "PROJECT_DIR=$(dirname "$BG")" >> "$GITHUB_ENV"
+            echo "Project folder: $(dirname "$BG")"
+          elif [ -f build.gradle ]; then
             echo "PROJECT_DIR=." >> "$GITHUB_ENV"
+          else
+            echo "ERROR: no zip and no build.gradle in the repo root. Upload physio-iv.zip to the root of the repo."
+            exit 1
           fi
 
       - uses: actions/setup-java@v4
