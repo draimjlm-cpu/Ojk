@@ -1,0 +1,52 @@
+name: Build jar
+
+on:
+  workflow_dispatch:
+  push:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Phone-friendly: if you only uploaded physio-iv.zip, unpack it and build from inside it.
+      - name: Unpack zip if present
+        run: |
+          if [ -f physio-iv.zip ]; then
+            unzip -q -o physio-iv.zip
+            echo "PROJECT_DIR=physio-iv" >> "$GITHUB_ENV"
+          else
+            echo "PROJECT_DIR=." >> "$GITHUB_ENV"
+          fi
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 9.2.1
+
+      - name: Build add-on
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: gradle build --no-daemon
+
+      # If the original immersivescience*.jar is in the repo root, fold the add-on into it.
+      - name: Merge into the original mod jar
+        run: |
+          ORIG=$(ls immersivescience*.jar 2>/dev/null | head -n 1 || true)
+          mkdir -p out
+          cp "$PROJECT_DIR/build/libs/physio-iv-1.0.0.jar" out/physio-iv-addon-only.jar
+          if [ -z "$ORIG" ]; then
+            echo "No immersivescience*.jar in the repo root - only the stand-alone add-on jar was built."
+          else
+            python3 "$PROJECT_DIR/tools/merge_into_original.py" "$ORIG" out/physio-iv-addon-only.jar "out/${ORIG%.jar}-iv.jar"
+          fi
+          ls -la out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jars
+          path: out/*.jar
